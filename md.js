@@ -12,20 +12,32 @@
 // Work tasks carry a sharing level: no tag = 개인 (default, never goes to the
 // team Notion page), #공유 = goes to Notion, #기밀 = hidden from logs/summaries too.
 // Lines that aren't tasks (headings, notes) are kept untouched.
+// Sub-tasks: a task indented right under another one belongs to it (one level
+// only), and the one above becomes a project. Obsidian shows a nested checklist:
+//   - [ ] 스테이벗 리뉴얼 #회사 #공유 📅 2026-12 ^t1a2b3c
+//   	- [ ] 견적 3곳 받기 #회사 #공유 📅 2026-12-02 ^t4d5e6f
 const Md = (() => {
   const TAG = { home: '가정', church: '교회', work: '회사' };
   const AREA = { 가정: 'home', 교회: 'church', 회사: 'work' };
   const SHARE_TAG = { shared: '공유', secret: '기밀' };
   const SHARE = { 공유: 'shared', 기밀: 'secret' };
-  const TASK = /^- \[([ xX])\] (.*)$/;
+  const TASK = /^([ \t]*)- \[([ xX])\] (.*)$/;
 
   const newId = () => 't' + Math.random().toString(36).slice(2, 8);
 
   function parse(text, today) {
+    let top = null; // the last top-level task: parent of indented tasks below it
     return text.replace(/\r\n/g, '\n').split('\n').map(raw => {
       const m = raw.match(TASK);
-      if (!m) return { raw };
-      let rest = m[2], id, date, time, doneOn, area = 'home', share = 'private', note;
+      if (!m) {
+        // A heading or other unindented text ends the list; blank or indented lines don't.
+        if (raw.trim() && !/^[ \t]/.test(raw)) top = null;
+        return { raw };
+      }
+      const indented = m[1].length > 0;
+      // An indented task with no task above it is left exactly as written.
+      if (indented && !top) return { raw };
+      let rest = m[3], id, date, time, doneOn, area = 'home', share = 'private', note;
       const links = [];
       rest = rest.replace(/\s+\^([\w-]+)\s*$/, (_, x) => { id = x; return ''; });
       rest = rest.replace(/\s*\[\[(?:메모\/)?([^\]|]+)\|📝\]\]/, (_, x) => { note = x.trim(); return ''; });
@@ -38,7 +50,8 @@ const Md = (() => {
       rest = rest.replace(/\s*📅\s*(\d{4}-(?:W\d{2}|\d{2}(?:-\d{2})?))(?=\s|$)/, (_, x) => { date = x; return ''; });
       rest = rest.replace(/\s*#(가정|교회|회사)(?=\s|$)/, (_, x) => { area = AREA[x]; return ''; });
       rest = rest.replace(/\s*#(공유|기밀)(?=\s|$)/, (_, x) => { share = SHARE[x]; return ''; });
-      const t = { id: id || newId(), title: rest.trim(), area, share, date: date || today, done: m[1] !== ' ' };
+      const t = { id: id || newId(), title: rest.trim(), area, share, date: date || today, done: m[2] !== ' ' };
+      if (indented) t.parent = top.id; else top = t;
       if (time && t.date.length === 10) t.time = time;
       if (links.length) t.links = links;
       if (note) t.note = note;
@@ -53,7 +66,7 @@ const Md = (() => {
     const links = (t.links || []).map(u => ` 🔗 ${u}`).join('');
     const note = t.note ? ` [[메모/${t.note}|📝]]` : '';
     const doneOn = t.done && t.doneOn ? ` ✅ ${t.doneOn}` : '';
-    return `- [${t.done ? 'x' : ' '}] ${t.title} #${TAG[t.area]}${share} 📅 ${t.date}${time}${doneOn}${links}${note} ^${t.id}`;
+    return `${t.parent ? '\t' : ''}- [${t.done ? 'x' : ' '}] ${t.title} #${TAG[t.area]}${share} 📅 ${t.date}${time}${doneOn}${links}${note} ^${t.id}`;
   }
 
   function serialize(entries) {

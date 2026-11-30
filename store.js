@@ -30,12 +30,21 @@ const Store = (() => {
   function apply(list, op) {
     if (op.type === 'add') {
       if (list.some(e => e.id === op.task.id)) return list;
+      // A sub-task goes right after its project's last sub-task.
+      const p = op.task.parent && list.findIndex(e => e.id === op.task.parent);
+      if (op.task.parent && p < 0) return list; // project was deleted elsewhere
+      if (op.task.parent) {
+        let i = p + 1;
+        while (i < list.length && (list[i].parent === op.task.parent || ('raw' in list[i] && /^[ \t]+\S/.test(list[i].raw)))) i++;
+        return [...list.slice(0, i), op.task, ...list.slice(i)];
+      }
       let i = list.length;
       while (i > 0 && 'raw' in list[i - 1] && list[i - 1].raw.trim() === '') i--;
       return [...list.slice(0, i), op.task, ...list.slice(i)];
     }
     if (op.type === 'update') return list.map(e => (e.id === op.id ? { ...e, ...op.patch } : e));
-    if (op.type === 'remove') return list.filter(e => e.id !== op.id);
+    // Deleting a project deletes its sub-tasks too.
+    if (op.type === 'remove') return list.filter(e => e.id !== op.id && e.parent !== op.id);
     return list;
   }
 

@@ -110,22 +110,34 @@ function openWhenMenu(t) {
 function closeSheet() { $('#sheet').hidden = true; }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
+// Projects: a task with sub-tasks under it (one level). Sub-tasks show in the
+// date lists with their project's name; projects get their own section.
+const childrenOf = id => Store.list().filter(t => t.parent === id);
+const isProject = t => !t.parent && Store.list().some(x => x.parent === t.id);
+const projectOf = t => t.parent && Store.list().find(x => x.id === t.parent);
+const progress = kids => `${kids.filter(k => k.done).length}/${kids.length}`;
+
 // `doneOn` is the day a check-off is recorded for: today, or the day being
-// looked back on in the day panel.
-function taskItem(t, doneOn = todayStr()) {
+// looked back on in the day panel. `inProject` hides the project name when
+// the list is already inside that project.
+function taskItem(t, doneOn = todayStr(), inProject = false) {
   const li = document.createElement('li');
   li.className = t.done ? 'done' : '';
   li.innerHTML = `
     <button class="check" aria-label="완료 표시"></button>
-    <span class="title"></span>
+    <span class="title"><span class="proj"></span><span class="text"></span><span class="progress muted"></span></span>
     <span class="marks"></span>
     <button class="date${isOverdue(t) ? ' overdue' : ''}" aria-label="언제 할지 바꾸기"></button>
     <button class="chip ${t.area}">${AREAS[t.area].label}</button>
     ${t.area === 'work' ? `<button class="share ${t.share || 'private'}" aria-label="공유 범위">${SHARES[t.share || 'private'].label}</button>` : ''}
     <button class="del" aria-label="삭제">×</button>`;
   const title = li.querySelector('.title');
-  title.textContent = t.title;
+  title.querySelector('.text').textContent = t.title;
   title.onclick = () => openDetail(t.id);
+  const proj = !inProject && projectOf(t);
+  if (proj) title.querySelector('.proj').textContent = `${proj.share === 'secret' ? '🔒 기밀' : proj.title} ›`;
+  const kids = childrenOf(t.id);
+  if (kids.length) title.querySelector('.progress').textContent = ` ${progress(kids)}`;
 
   const marks = li.querySelector('.marks');
   const link = (t.links || []).find(isWebLink);
@@ -155,7 +167,11 @@ function taskItem(t, doneOn = todayStr()) {
   li.querySelector('.check').onclick = () =>
     Store.update(t.id, t.done ? { done: false, doneOn: null } : { done: true, doneOn });
   li.querySelector('.chip').onclick = () => Store.update(t.id, { area: AREAS[t.area].next });
-  li.querySelector('.del').onclick = () => Store.remove(t.id);
+  li.querySelector('.del').onclick = () => {
+    if (kids.length && !confirm(`세부 할 일 ${kids.length}개도 함께 지울까요?`)) return;
+    if (t.id === detailId) closeDetail();
+    Store.remove(t.id);
+  };
   return li;
 }
 
@@ -163,7 +179,7 @@ function taskItem(t, doneOn = todayStr()) {
 function renderList(sel, kind) {
   const cur = currentOf(kind);
   const tasks = Store.list().filter(t =>
-    kindOf(t.date) === kind &&
+    kindOf(t.date) === kind && !isProject(t) &&
     (t.date === cur || (!t.done && (t.date < cur || kind !== 'day'))));
   tasks.sort((a, b) => a.done - b.done || a.date.localeCompare(b.date) || (a.time || '~').localeCompare(b.time || '~'));
   const ul = $(sel);
@@ -176,9 +192,59 @@ function renderToday() {
   renderList('#today', 'day');
   renderList('#bucket-week', 'week');
   renderList('#bucket-month', 'month');
+  renderProjects();
   const d = new Date();
   $('#today-label').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY[d.getDay()]})`;
 }
+
+// Projects still going, soonest first. A finished project stays one more day.
+function renderProjects() {
+  const projects = Store.list().filter(t => isProject(t) && (!t.done || t.doneOn === todayStr()));
+  projects.sort((a, b) => a.done - b.done || a.date.localeCompare(b.date));
+  const ul = $('#projects');
+  ul.innerHTML = '';
+  projects.forEach(t => ul.appendChild(taskItem(t)));
+  $('#projects-empty').hidden = projects.length > 0;
+}
+
+// Detail panel: a project lists its sub-tasks and takes new ones; a sub-task
+// links back to its project. Only one level, so sub-tasks can't have their own.
+function renderDetailSubs() {
+  const t = detailTask();
+  if (!t) return;
+  const proj = projectOf(t);
+  $('#detail-parent').hidden = !proj;
+  if (proj) $('#detail-parent').textContent = `📁 ${proj.title} ›`;
+  $('#detail-subs-box').hidden = !!t.parent;
+  if (t.parent) return;
+  const kids = childrenOf(t.id);
+  const ul = $('#detail-subs');
+  ul.innerHTML = '';
+  kids.forEach(k => ul.appendChild(taskItem(k, todayStr(), true)));
+  $('#detail-subs-state').textContent = kids.length ? `· ${progress(kids)} 끝냄` : '· 달면 프로젝트가 돼요';
+}
+
+$('#detail-parent').addEventListener('click', () => {
+  const p = projectOf(detailTask() || {});
+  if (p) { saveDetailTitle(); openDetail(p.id); }
+});
+
+$('#detail-sub-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = $('#detail-sub');
+  const title = input.value.replace(/\s+/g, ' ').trim();
+  const p = detailTask();
+  if (!p || p.parent || !title) return;
+  const first = !isProject(p);
+  // Starts when the project is due (today if that's already past); move it from the list.
+  const date = isOverdue(p) ? todayStr() : p.date;
+  const task = { id: Md.newId(), title, area: p.area, date, done: false, parent: p.id };
+  if (p.share) task.share = p.share;
+  Store.add(task);
+  input.value = '';
+  input.focus();
+  toast(first ? '프로젝트가 됐어요' : `${whenLabel(date)}에 담았어요`);
+});
 
 // Only real web links become clickable; anything else in the file stays text.
 const isWebLink = u => /^https?:\/\/\S+$/i.test(u);
@@ -206,6 +272,8 @@ async function openDetail(id) {
   title.value = t.title;
   renderDetailLinks();
   renderDetailTime();
+  renderDetailSubs();
+  $('#detail-sub').value = '';
   const note = $('#detail-note');
   note.value = t.note ? Notes.text(t.note) : '';
   $('#detail').hidden = false;
@@ -388,7 +456,7 @@ function renderWeek() {
     const d = shiftDays(i);
     const key = ymd(d);
     const events = fixedEvents(d);
-    const dayTasks = tasks.filter(t => t.date === key && !t.done);
+    const dayTasks = tasks.filter(t => t.date === key && !t.done && !isProject(t));
     if (!events.length && !dayTasks.length) continue;
 
     ul.appendChild(dayHead(d));
@@ -813,7 +881,8 @@ function render() {
   if (tab === 'review') renderReview();
   if (!editingIdea) renderIdeas();
   renderSync();
-  if (detailId) { renderDetailLinks(); renderDetailTime(); renderNoteState(); }
+  if (detailId && !detailTask()) closeDetail();
+  if (detailId) { renderDetailLinks(); renderDetailTime(); renderDetailSubs(); renderNoteState(); }
   if (dayKey) renderDay();
 }
 
