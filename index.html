@@ -56,6 +56,12 @@
     </section>
 
     <section>
+      <h2>📁 프로젝트 <span class="muted">세부 할 일로 나눠 둔 큰 일</span></h2>
+      <ul id="projects" class="list"></ul>
+      <p id="projects-empty" class="empty">큰 일은 할 일을 눌러 세부 할 일을 달면 프로젝트가 돼요.</p>
+    </section>
+
+    <section>
       <h2>앞으로 7일</h2>
       <ul id="week" class="list week"></ul>
     </section>
@@ -140,6 +146,15 @@
       <div class="detail-head">
         <textarea id="detail-title" rows="1" aria-label="제목"></textarea>
         <button id="detail-close" class="close" type="button">닫기</button>
+      </div>
+      <button id="detail-parent" type="button" hidden></button>
+      <div id="detail-subs-box">
+        <p class="detail-label">세부 할 일 <span id="detail-subs-state" class="muted"></span></p>
+        <ul id="detail-subs" class="list"></ul>
+        <form id="detail-sub-form" autocomplete="off">
+          <input id="detail-sub" type="text" enterkeyhint="done" placeholder="세부 할 일 추가" aria-label="세부 할 일 추가">
+          <button type="submit">추가</button>
+        </form>
       </div>
       <p class="detail-label">언제 <span id="detail-time-state" class="muted"></span></p>
       <button id="detail-when" type="button" aria-label="날짜 바꾸기"></button>
