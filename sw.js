@@ -1,6 +1,6 @@
 // Network-first so updates show up immediately; cache is only an offline fallback.
 // Only the app's own files are cached — never Google/Drive responses.
-const CACHE = 'offload-v8';
+const CACHE = 'offload-v9';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
