@@ -828,6 +828,59 @@ function renderSync() {
   $('#sync').dataset.state = s;
 }
 
+// 📬 Mails the mail-check agent marked worth reading. Ticking one marks it read;
+// ＋ turns it into a task for today (kept private: subjects can name clients).
+let showReadMail = false;
+function renderMail() {
+  const all = Mail.list();
+  const unread = all.filter(m => !m.read);
+  const shown = showReadMail ? all : unread;
+  const ul = $('#mail-list');
+  ul.innerHTML = '';
+  for (const m of shown) {
+    const li = document.createElement('li');
+    li.className = m.read ? 'done' : '';
+    li.innerHTML = `
+      <button class="check" aria-label="읽음 표시"></button>
+      <span class="title"><span class="mail-from"></span><span class="text"></span><span class="mail-why"></span></span>
+      <span class="when"></span>
+      <button class="to-task" aria-label="할 일로 담기">＋할 일</button>`;
+    li.querySelector('.mail-from').textContent = m.from;
+    li.querySelector('.text').textContent = m.subject;
+    li.querySelector('.mail-why').textContent = m.why;
+    li.querySelector('.when').textContent = whenLabel(m.date);
+    li.querySelector('.check').onclick = () => Mail.setRead(m.id, !m.read);
+    li.querySelector('.to-task').onclick = () => {
+      const hr = m.subject.includes('인사 관련');
+      Store.add({
+        id: Md.newId(), title: `메일 회신: ${m.from ? m.from + ' · ' : ''}${m.subject}`,
+        area: 'work', share: hr ? 'secret' : 'private', date: todayStr(), done: false,
+      });
+      if (!m.read) Mail.setRead(m.id, true);
+      toast('오늘 할 일에 담았어요');
+    };
+    ul.appendChild(li);
+  }
+  const last = Mail.lastChecked();
+  const readCount = all.length - unread.length;
+  const checked = last && last !== '아직 없음';
+  $('#mail-label').textContent = unread.length ? `${unread.length}건` : '';
+  $('#mail-last').textContent = checked ? `마지막 확인 ${last}` : '';
+  $('#mail-last').hidden = !checked;
+  const empty = $('#mail-list-empty');
+  empty.hidden = shown.length > 0 && !readCount;
+  empty.innerHTML = '';
+  if (!shown.length) empty.append(!Drive.isLinked() && !all.length ? '드라이브를 연결하면 메일 체크 결과가 보여요.'
+    : !checked && !all.length ? '메일 체크가 한 번 돌면 여기에 보여요.' : '읽어야 할 메일을 다 봤어요.');
+  if (readCount) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'link';
+    b.textContent = showReadMail ? ' 읽은 메일 숨기기' : ` 읽은 메일 ${readCount}건 보기`;
+    b.onclick = () => { showReadMail = !showReadMail; renderMail(); };
+    empty.append(b);
+  }
+}
+
 // Ideas box at the bottom, newest first. #오프로드 ones went to Offload 백로그.
 function renderIdeas() {
   const ul = $('#ideas-list');
@@ -876,6 +929,7 @@ function editIdea(el, i) {
 }
 
 function render() {
+  renderMail();
   renderToday();
   renderWeek();
   if (tab === 'review') renderReview();
@@ -890,7 +944,7 @@ function render() {
 // then the next two weeks' journal files.
 const journalDays = () => Array.from({ length: Journal.AHEAD }, (_, i) => ymd(shiftDays(i)));
 const syncAll = () => Store.sync()
-  .then(() => Promise.all([Notes.flush(), Journal.flush(), Ideas.sync()]))
+  .then(() => Promise.all([Notes.flush(), Journal.flush(), Ideas.sync(), Mail.sync()]))
   .then(() => Drive.canSync() && Journal.ensureAhead(journalDays()))
   .catch(() => {});
 
@@ -924,6 +978,7 @@ Store.onChange(() => {
 
 Store.onChange(render);
 Ideas.onChange(() => { if (!editingIdea) renderIdeas(); });
+Mail.onChange(renderMail);
 renderTargets();
 render();
 focusInput();
