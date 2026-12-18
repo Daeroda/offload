@@ -968,6 +968,17 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { render(); syncAll(); if (!detailId && !dayKey) focusInput(); }
 });
 
+// The mail-check agent rewrites 메일.md while the app may sit open on a PC:
+// read it again every 5 minutes while visible, and when the window is clicked back into.
+let mailReadAt = Date.now();
+const refreshMail = () => {
+  if (document.hidden || Date.now() - mailReadAt < 60_000) return;
+  mailReadAt = Date.now();
+  Mail.sync();
+};
+window.addEventListener('focus', refreshMail);
+setInterval(refreshMail, 5 * 60_000);
+
 // Calendar follows 할 일.md once it's saved to Drive, a moment after changes settle.
 let calTimer = null;
 Store.onChange(() => {
