@@ -359,3 +359,36 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 90px); }
 button.link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
 .mail-last { margin: -2px 4px 8px; font-size: 12px; color: var(--muted); }
 .mail-last[hidden] { display: none; }
+
+/* 할 일 탭: two columns. On a phone the wrappers vanish and the order stays
+   메일 → 오늘 → 이번 주 → 이번 달 → 프로젝트 → 앞으로 7일. */
+.tab[data-tab="tasks"]:not([hidden]) { display: flex; flex-direction: column; }
+.col-main, .col-side { display: contents; }
+.tab[data-tab="tasks"] section { order: 2; }
+#mail-box { order: 1 !important; }
+#projects-box { order: 3 !important; }
+#next-box { order: 4 !important; }
+
+/* Desktop: 할 일 on the left, 메일·프로젝트 on the right */
+@media (min-width: 1000px) {
+  main { max-width: 1180px; padding-left: 28px; padding-right: 28px; }
+  #top { padding-top: 8px; }
+  #targets { max-width: 620px; }
+  .tab[data-tab="tasks"]:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    grid-template-areas: "main side"; gap: 0 32px; align-items: start;
+  }
+  .col-main { display: block; grid-area: main; }
+  .col-side {
+    display: block; grid-area: side;
+    position: sticky; top: 130px; max-height: calc(100vh - 220px); overflow-y: auto;
+    padding: 0 4px 0 24px; border-left: 1px solid var(--line);
+  }
+  .tab[data-tab="review"], .tab[data-tab="ideas"] { max-width: 760px; margin: 0 auto; }
+
+  /* Sheets become centered dialogs instead of sliding up from the bottom */
+  #detail, #day, #sheet, #pick { align-items: center; }
+  .detail-panel, .sheet-panel { border-radius: 18px; max-height: 86vh; }
+  .detail-panel { max-width: 640px; }
+  #tabs { padding-top: 2px; padding-bottom: 2px; }
+}
