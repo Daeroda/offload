@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="Offload">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -36,12 +36,22 @@
     </div>
 
     <div class="tab" data-tab="tasks">
+    <div class="col-side">
     <section id="mail-box">
       <h2>📬 읽어야 할 메일 <span id="mail-label" class="muted"></span></h2>
       <p id="mail-last" class="mail-last"></p>
       <ul id="mail-list" class="list mail"></ul>
       <p id="mail-list-empty" class="empty"></p>
     </section>
+
+    <section id="projects-box">
+      <h2>📁 프로젝트 <span class="muted">세부 할 일로 나눠 둔 큰 일</span></h2>
+      <ul id="projects" class="list"></ul>
+      <p id="projects-empty" class="empty">큰 일은 할 일을 눌러 세부 할 일을 달면 프로젝트가 돼요.</p>
+    </section>
+    </div>
+
+    <div class="col-main">
 
     <section>
       <h2 class="with-action">오늘 <span id="today-label" class="muted"></span>
@@ -62,16 +72,11 @@
       <p id="bucket-month-empty" class="empty">이번 달 안에 하면 되는 일을 던져 두세요.</p>
     </section>
 
-    <section>
-      <h2>📁 프로젝트 <span class="muted">세부 할 일로 나눠 둔 큰 일</span></h2>
-      <ul id="projects" class="list"></ul>
-      <p id="projects-empty" class="empty">큰 일은 할 일을 눌러 세부 할 일을 달면 프로젝트가 돼요.</p>
-    </section>
-
-    <section>
+    <section id="next-box">
       <h2>앞으로 7일</h2>
       <ul id="week" class="list week"></ul>
     </section>
+    </div>
 
     </div>
 
