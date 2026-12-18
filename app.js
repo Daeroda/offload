@@ -135,7 +135,7 @@ function taskItem(t, doneOn = todayStr(), inProject = false) {
   title.querySelector('.text').textContent = t.title;
   title.onclick = () => openDetail(t.id);
   const proj = !inProject && projectOf(t);
-  if (proj) title.querySelector('.proj').textContent = `${proj.share === 'secret' ? '🔒 기밀' : proj.title} ›`;
+  if (proj) title.querySelector('.proj').textContent = `${proj.share === 'secret' ? '🔒 기밀' : proj.title} › `;
   const kids = childrenOf(t.id);
   if (kids.length) title.querySelector('.progress').textContent = ` ${progress(kids)}`;
 
@@ -197,13 +197,42 @@ function renderToday() {
   $('#today-label').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY[d.getDay()]})`;
 }
 
+const openProjects = new Set(); // projects folded open in the 📁 list
 // Projects still going, soonest first. A finished project stays one more day.
 function renderProjects() {
   const projects = Store.list().filter(t => isProject(t) && (!t.done || t.doneOn === todayStr()));
   projects.sort((a, b) => a.done - b.done || a.date.localeCompare(b.date));
   const ul = $('#projects');
   ul.innerHTML = '';
-  projects.forEach(t => ul.appendChild(taskItem(t)));
+  projects.forEach(t => {
+    const li = taskItem(t);
+    const open = openProjects.has(t.id);
+    li.classList.add('project');
+    // Tapping the name folds the sub-tasks open/closed; ⋯ opens the full detail.
+    const title = li.querySelector('.title');
+    title.insertAdjacentHTML('afterbegin', `<span class="fold-mark">${open ? '▾' : '▸'}</span>`);
+    title.setAttribute('aria-expanded', String(open));
+    title.onclick = () => {
+      openProjects.has(t.id) ? openProjects.delete(t.id) : openProjects.add(t.id);
+      renderProjects();
+    };
+    const more = document.createElement('button');
+    more.className = 'more-detail'; more.textContent = '⋯';
+    more.setAttribute('aria-label', '프로젝트 자세히 보기');
+    more.onclick = () => openDetail(t.id);
+    li.querySelector('.marks').appendChild(more);
+    ul.appendChild(li);
+    if (!open) return;
+    const kids = childrenOf(t.id);
+    kids.sort((a, b) => a.done - b.done || a.date.localeCompare(b.date) || (a.time || '~').localeCompare(b.time || '~'));
+    const box = document.createElement('li');
+    box.className = 'proj-kids';
+    const sub = document.createElement('ul');
+    sub.className = 'list';
+    kids.forEach(k => sub.appendChild(taskItem(k, todayStr(), true)));
+    box.appendChild(sub);
+    ul.appendChild(box);
+  });
   $('#projects-empty').hidden = projects.length > 0;
 }
 
