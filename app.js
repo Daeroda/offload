@@ -664,6 +664,25 @@ $('#day-close').addEventListener('click', closeDay);
 $('#day').addEventListener('click', e => { if (e.target.id === 'day') closeDay(); });
 $('#today-journal').addEventListener('click', () => openDay(todayStr()));
 
+// 📤 Post today's #공유 work to the team Notion page now (the 08:45 agent does it too).
+$('#today-notion').hidden = !Notion.ready();
+$('#today-notion').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  const items = Notion.pick(Store.list(), todayStr(), thisWeek());
+  if (!items.length) return toast('노션에 올릴 공유 할 일이 없어요');
+  if (!confirm(`팀 노션 오늘 페이지에 올릴게요 (${items.length}건)\n\n${items.map(s => `• ${s}`).join('\n')}\n\n이미 있는 일은 건너뛰어요.`)) return;
+  btn.disabled = true;
+  try {
+    if (!Drive.token()) await Drive.signIn();
+    const r = await Notion.send(todayStr(), items);
+    toast(r.added ? `노션에 ${r.added}건 올렸어요${r.skipped ? ` (이미 있어서 ${r.skipped}건 건너뜀)` : ''}` : '이미 다 올라가 있어요');
+  } catch (err) {
+    toast(err.message || '노션에 올리지 못했어요');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // Where new captures go. Stays on the chosen target so several items can be
 // dumped in a row; resets to 오늘 when the app is reopened.
 const TARGETS = {

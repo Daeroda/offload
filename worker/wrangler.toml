@@ -1,0 +1,17 @@
+# Cloudflare Worker for the app's "노션에 올리기" button.
+# This repo is public: company ids and keys are set as secrets, never written here.
+#   npx wrangler secret put NOTION_TOKEN      (Notion internal integration token)
+#   npx wrangler secret put NOTION_DATABASE   (daily TO-DO database id)
+#   npx wrangler secret put SECTION           (the section header to write under)
+#   npx wrangler secret put ALLOWED_EMAIL     (the one Google account allowed)
+name = "offload-notion"
+main = "notion.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# No request logs: titles of work items pass through here.
+[observability]
+enabled = false
+
+[vars]
+CLIENT_ORIGINS = "https://daeroda.github.io,http://localhost:5173"

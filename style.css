@@ -204,8 +204,9 @@ li.done .check { background: var(--accent); border-color: var(--accent); }
 #detail-note[readonly], #day-note[readonly] { opacity: .6; }
 
 h2.with-action { display: flex; align-items: baseline; gap: 6px; }
-#today-journal {
-  margin-left: auto; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+#today-notion, #today-notion[hidden] + #today-journal { margin-left: auto; }
+#today-notion, #today-journal {
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
   border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; font-weight: 400; cursor: pointer;
 }
 .week li.day-head button {
