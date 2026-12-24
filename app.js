@@ -859,36 +859,26 @@ function renderSync() {
 
 // 📬 Mails the mail-check agent marked worth reading. Ticking one marks it read;
 // ＋ turns it into a task for today (kept private: subjects can name clients).
+// Grouped by day and folded like projects: only today's mails start open.
 let showReadMail = false;
+const mailDayOpen = new Map(); // date → open?, for days the user folded or unfolded
 function renderMail() {
   const all = Mail.list();
   const unread = all.filter(m => !m.read);
   const shown = showReadMail ? all : unread;
   const ul = $('#mail-list');
   ul.innerHTML = '';
-  for (const m of shown) {
-    const li = document.createElement('li');
-    li.className = m.read ? 'done' : '';
-    li.innerHTML = `
-      <button class="check" aria-label="읽음 표시"></button>
-      <span class="title"><span class="mail-from"></span><span class="text"></span><span class="mail-why"></span></span>
-      <span class="when"></span>
-      <button class="to-task" aria-label="할 일로 담기">＋할 일</button>`;
-    li.querySelector('.mail-from').textContent = m.from;
-    li.querySelector('.text').textContent = m.subject;
-    li.querySelector('.mail-why').textContent = m.why;
-    li.querySelector('.when').textContent = whenLabel(m.date);
-    li.querySelector('.check').onclick = () => Mail.setRead(m.id, !m.read);
-    li.querySelector('.to-task').onclick = () => {
-      const hr = m.subject.includes('인사 관련');
-      Store.add({
-        id: Md.newId(), title: `메일 회신: ${m.from ? m.from + ' · ' : ''}${m.subject}`,
-        area: 'work', share: hr ? 'secret' : 'private', date: todayStr(), done: false,
-      });
-      if (!m.read) Mail.setRead(m.id, true);
-      toast('오늘 할 일에 담았어요');
-    };
-    ul.appendChild(li);
+  const days = new Map();
+  for (const m of shown) days.set(m.date, [...(days.get(m.date) || []), m]);
+  for (const date of [...days.keys()].sort().reverse()) {
+    const open = mailDayOpen.get(date) ?? date === todayStr();
+    const head = document.createElement('li');
+    head.className = 'mail-day';
+    head.innerHTML = `<button type="button" aria-expanded="${open}"><span class="fold-mark">${open ? '▾' : '▸'}</span><span class="day"></span> <span class="muted">${days.get(date).length}건</span></button>`;
+    head.querySelector('.day').textContent = whenLabel(date);
+    head.querySelector('button').onclick = () => { mailDayOpen.set(date, !open); renderMail(); };
+    ul.appendChild(head);
+    if (open) days.get(date).forEach(m => ul.appendChild(mailItem(m)));
   }
   const last = Mail.lastChecked();
   const readCount = all.length - unread.length;
@@ -908,6 +898,29 @@ function renderMail() {
     b.onclick = () => { showReadMail = !showReadMail; renderMail(); };
     empty.append(b);
   }
+}
+
+function mailItem(m) {
+  const li = document.createElement('li');
+  li.className = m.read ? 'done' : '';
+  li.innerHTML = `
+    <button class="check" aria-label="읽음 표시"></button>
+    <span class="title"><span class="mail-from"></span><span class="text"></span><span class="mail-why"></span></span>
+    <button class="to-task" aria-label="할 일로 담기">＋할 일</button>`;
+  li.querySelector('.mail-from').textContent = m.from;
+  li.querySelector('.text').textContent = m.subject;
+  li.querySelector('.mail-why').textContent = m.why;
+  li.querySelector('.check').onclick = () => Mail.setRead(m.id, !m.read);
+  li.querySelector('.to-task').onclick = () => {
+    const hr = m.subject.includes('인사 관련');
+    Store.add({
+      id: Md.newId(), title: `메일 회신: ${m.from ? m.from + ' · ' : ''}${m.subject}`,
+      area: 'work', share: hr ? 'secret' : 'private', date: todayStr(), done: false,
+    });
+    if (!m.read) Mail.setRead(m.id, true);
+    toast('오늘 할 일에 담았어요');
+  };
+  return li;
 }
 
 // Ideas box at the bottom, newest first. #오프로드 ones went to Offload 백로그.
