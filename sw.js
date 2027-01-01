@@ -1,6 +1,6 @@
 // Network-first so updates show up immediately; cache is only an offline fallback.
 // Only the app's own files are cached — never Google/Drive responses.
-const CACHE = 'offload-v15';
+const CACHE = 'offload-v16';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
@@ -22,4 +22,11 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => caches.match(e.request))
   );
+});
+
+// Tapping an agent notification brings the app to the front.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(list => (list.length ? list[0].focus() : self.clients.openWindow('./'))));
 });

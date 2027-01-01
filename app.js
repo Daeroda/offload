@@ -117,6 +117,11 @@ const isProject = t => !t.parent && Store.list().some(x => x.parent === t.id);
 const projectOf = t => t.parent && Store.list().find(x => x.id === t.parent);
 const progress = kids => `${kids.filter(k => k.done).length}/${kids.length}`;
 
+// Who does it. Once the user hands a task over it leaves the date lists and
+// stays in the 🤖 box until they check it off or take it back.
+const AGENT_LABEL = { propose: '🤖 제안', go: '🤖 맡김', doing: '🤖 진행 중', ask: '🤖 질문', check: '🤖 확인' };
+const withAgent = t => !t.done && ['go', 'doing', 'ask', 'check'].includes(t.agent);
+
 // `doneOn` is the day a check-off is recorded for: today, or the day being
 // looked back on in the day panel. `inProject` hides the project name when
 // the list is already inside that project.
@@ -126,6 +131,7 @@ function taskItem(t, doneOn = todayStr(), inProject = false) {
   li.innerHTML = `
     <button class="check" aria-label="완료 표시"></button>
     <span class="title"><span class="proj"></span><span class="text"></span><span class="progress muted"></span></span>
+    ${!t.done && AGENT_LABEL[t.agent] ? `<span class="agent-tag s-${t.agent}">${AGENT_LABEL[t.agent]}</span>` : ''}
     <span class="marks"></span>
     <button class="date${isOverdue(t) ? ' overdue' : ''}" aria-label="언제 할지 바꾸기"></button>
     <button class="chip ${t.area}">${AREAS[t.area].label}</button>
@@ -179,7 +185,7 @@ function taskItem(t, doneOn = todayStr(), inProject = false) {
 function renderList(sel, kind) {
   const cur = currentOf(kind);
   const tasks = Store.list().filter(t =>
-    kindOf(t.date) === kind && !isProject(t) &&
+    kindOf(t.date) === kind && !isProject(t) && !withAgent(t) &&
     (t.date === cur || (!t.done && (t.date < cur || kind !== 'day'))));
   tasks.sort((a, b) => a.done - b.done || a.date.localeCompare(b.date) || (a.time || '~').localeCompare(b.time || '~'));
   const ul = $(sel);
@@ -235,6 +241,150 @@ function renderProjects() {
   });
   $('#projects-empty').hidden = projects.length > 0;
 }
+
+// 🤖 box: what needs the user first, then proposals, then what the agent has in hand.
+const AGENT_GROUPS = [
+  ['확인해 주세요', ['ask', 'check']],
+  ['맡겨도 될까요?', ['propose']],
+  ['맡긴 일', ['doing', 'go']],
+];
+// The agent looks at open tasks due within a week; the rest wait their turn.
+const waitsForReview = t => !t.done && !t.agent && !isProject(t) && kindOf(t.date) !== 'month'
+  && t.date <= (kindOf(t.date) === 'week' ? nextWeek() : ymd(shiftDays(7)));
+
+function renderAgent() {
+  const open = Store.list().filter(t => !t.done && AGENT_LABEL[t.agent]);
+  const ul = $('#agent-list');
+  ul.innerHTML = '';
+  for (const [name, states] of AGENT_GROUPS) {
+    const list = open.filter(t => states.includes(t.agent));
+    if (!list.length) continue;
+    list.sort((a, b) => states.indexOf(a.agent) - states.indexOf(b.agent) || a.date.localeCompare(b.date));
+    const head = document.createElement('li');
+    head.className = 'agent-head';
+    head.textContent = `${name} ${list.length}`;
+    ul.appendChild(head);
+    list.forEach(t => ul.appendChild(agentItem(t)));
+  }
+  const need = open.filter(t => t.agent === 'ask' || t.agent === 'check').length;
+  const waiting = Store.list().filter(waitsForReview).length;
+  const last = Agent.lastReviewed();
+  $('#agent-label').textContent = need ? `확인할 일 ${need}개` : '';
+  $('#agent-last').textContent = [last && `마지막 검토 ${last}`, waiting && `검토 전 ${waiting}개`].filter(Boolean).join(' · ');
+  $('#agent-last').hidden = !last && !waiting;
+  $('#agent-empty').hidden = open.length > 0;
+  $('#agent-alerts').hidden = !('Notification' in window) || Notification.permission !== 'default';
+}
+
+// The words that matter now: the question, the result, or the plan.
+function agentWords(t) {
+  const about = Agent.about(t.id);
+  const w = t.agent === 'ask' ? about.question : t.agent === 'check' ? about.result : about.plan;
+  const p = document.createElement('p');
+  p.className = 'agent-words';
+  p.textContent = w ? w.text : { ask: '물어볼 것이 있어요.', check: '다 했어요.', propose: '계획은 다음 검토 때 적어요.' }[t.agent] || '';
+  for (const u of (w && w.links) || []) {
+    if (!isWebLink(u)) continue;
+    const a = document.createElement('a');
+    a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.textContent = `🔗 ${linkLabel(u)}`;
+    p.append(' ', a);
+  }
+  return p;
+}
+
+function setAgent(t, agent, msg) { Store.update(t.id, { agent }); toast(msg); }
+// Handing it back: the note is where the user answers or says what to fix.
+function answerAgent(t) {
+  openDetail(t.id).then(() => $('#detail-note').focus());
+}
+
+function agentItem(t) {
+  const li = document.createElement('li');
+  li.className = `agent-item s-${t.agent}`;
+  li.innerHTML = `
+    <div class="agent-row">
+      <span class="title"><span class="proj"></span><span class="text"></span></span>
+      <span class="agent-tag s-${t.agent}">${AGENT_LABEL[t.agent]}</span>
+      <button class="date${isOverdue(t) ? ' overdue' : ''}" aria-label="언제 할지 바꾸기"></button>
+    </div>`;
+  const proj = projectOf(t);
+  if (proj) li.querySelector('.proj').textContent = `${proj.share === 'secret' ? '🔒 기밀' : proj.title} › `;
+  li.querySelector('.text').textContent = t.title;
+  li.querySelector('.title').onclick = () => openDetail(t.id);
+  const date = li.querySelector('.date');
+  date.textContent = whenLabel(t.date);
+  date.onclick = () => openWhenMenu(t);
+  li.appendChild(agentWords(t));
+
+  const acts = document.createElement('div');
+  acts.className = 'agent-acts';
+  const add = (label, fn, main) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; if (main) b.className = 'main';
+    b.onclick = fn;
+    acts.appendChild(b);
+  };
+  const go = (label, main) => add(label, () => setAgent(t, 'go', '맡겼어요. 끝나면 알려 드릴게요'), main);
+  if (t.agent === 'propose') go('맡기기', true);
+  if (t.agent === 'ask') { add('답 적기', () => answerAgent(t), true); go('다시 맡기기'); }
+  if (t.agent === 'check') {
+    add('완료', () => { Store.update(t.id, { done: true, doneOn: todayStr() }); toast('완료했어요'); }, true);
+    add('고칠 점 적기', () => answerAgent(t));
+    go('다시 맡기기');
+  }
+  add('내가 할게요', () => setAgent(t, 'mine', '내 할 일로 가져왔어요'));
+  li.appendChild(acts);
+  return li;
+}
+
+// Detail panel: hand any task over (or take it back) without waiting for a proposal.
+function renderDetailAgent() {
+  const t = detailTask();
+  if (!t) return;
+  $('#detail-agent-box').hidden = t.done || isProject(t);
+  const mine = !withAgent(t);
+  $('#detail-agent-state').textContent = { propose: '· 맡겨도 되는지 기다려요', go: '· 맡겼어요', doing: '· 진행 중', ask: '· 질문이 있어요. 메모에 답해 주세요', check: '· 확인해 주세요. 고칠 점은 메모에 적어 주세요', mine: '· 내가 하는 일' }[t.agent] || '';
+  const words = $('#detail-agent-words');
+  words.innerHTML = '';
+  if (AGENT_LABEL[t.agent]) words.appendChild(agentWords(t));
+  const again = t.agent === 'ask' || t.agent === 'check';
+  const b = $('#detail-agent');
+  b.textContent = again ? '🤖 다시 맡기기' : mine ? '🤖 에이전트에게 맡기기' : '내가 할게요';
+  b.onclick = () => (again || mine
+    ? setAgent(t, 'go', '맡겼어요. 끝나면 알려 드릴게요')
+    : setAgent(t, 'mine', '내 할 일로 가져왔어요'));
+}
+
+// Tell the user when something newly needs them: a toast while they're looking, a
+// system notification otherwise, and a number on the app icon. There is no push
+// server, so this only works while the app is open and signed in to Drive.
+const SEEN = 'offload.agent.seen.v1';
+function alertAgent() {
+  if (Store.status() !== 'synced') return;
+  const need = Store.list().filter(t => !t.done && (t.agent === 'ask' || t.agent === 'check'));
+  if (navigator.setAppBadge) (need.length ? navigator.setAppBadge(need.length) : navigator.clearAppBadge()).catch(() => {});
+  let seen;
+  try { seen = JSON.parse(localStorage.getItem(SEEN)) || []; } catch { seen = []; }
+  const now = need.map(t => `${t.id}:${t.agent}`);
+  const fresh = need.filter(t => !seen.includes(`${t.id}:${t.agent}`));
+  if (fresh.length || seen.length !== now.length) { try { localStorage.setItem(SEEN, JSON.stringify(now)); } catch {} }
+  if (!fresh.length) return;
+  const name = t => (t.share === 'secret' ? '기밀 업무' : t.title);
+  const text = fresh.length > 1 ? `확인할 일이 ${fresh.length}개 생겼어요`
+    : `${fresh[0].agent === 'ask' ? '질문이 있어요' : '다 했어요'}: ${name(fresh[0])}`;
+  if (!document.hidden) { toast(`🤖 ${text}`); return; }
+  if (!alertsOn() || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.ready
+    .then(r => r.showNotification('Offload 에이전트', { body: text, icon: 'icon-192.png', tag: 'agent' }))
+    .catch(() => {});
+}
+const alertsOn = () => 'Notification' in window && Notification.permission === 'granted';
+$('#agent-alerts').addEventListener('click', async () => {
+  const ok = await Notification.requestPermission();
+  toast(ok === 'granted' ? '앱이 열려 있는 동안 알려 드릴게요' : '알림을 켜지 않았어요');
+  renderAgent();
+});
 
 // Detail panel: a project lists its sub-tasks and takes new ones; a sub-task
 // links back to its project. Only one level, so sub-tasks can't have their own.
@@ -302,6 +452,7 @@ async function openDetail(id) {
   renderDetailLinks();
   renderDetailTime();
   renderDetailSubs();
+  renderDetailAgent();
   $('#detail-sub').value = '';
   const note = $('#detail-note');
   note.value = t.note ? Notes.text(t.note) : '';
@@ -485,7 +636,7 @@ function renderWeek() {
     const d = shiftDays(i);
     const key = ymd(d);
     const events = fixedEvents(d);
-    const dayTasks = tasks.filter(t => t.date === key && !t.done && !isProject(t));
+    const dayTasks = tasks.filter(t => t.date === key && !t.done && !isProject(t) && !withAgent(t));
     if (!events.length && !dayTasks.length) continue;
 
     ul.appendChild(dayHead(d));
@@ -972,13 +1123,14 @@ function editIdea(el, i) {
 
 function render() {
   renderMail();
+  renderAgent();
   renderToday();
   renderWeek();
   if (tab === 'review') renderReview();
   if (!editingIdea) renderIdeas();
   renderSync();
   if (detailId && !detailTask()) closeDetail();
-  if (detailId) { renderDetailLinks(); renderDetailTime(); renderDetailSubs(); renderNoteState(); }
+  if (detailId) { renderDetailLinks(); renderDetailTime(); renderDetailSubs(); renderDetailAgent(); renderNoteState(); }
   if (dayKey) renderDay();
 }
 
@@ -986,7 +1138,7 @@ function render() {
 // then the next two weeks' journal files.
 const journalDays = () => Array.from({ length: Journal.AHEAD }, (_, i) => ymd(shiftDays(i)));
 const syncAll = () => Store.sync()
-  .then(() => Promise.all([Notes.flush(), Journal.flush(), Ideas.sync(), Mail.sync()]))
+  .then(() => Promise.all([Notes.flush(), Journal.flush(), Ideas.sync(), Mail.sync(), Agent.sync()]))
   .then(() => Drive.canSync() && Journal.ensureAhead(journalDays()))
   .catch(() => {});
 
@@ -1010,13 +1162,16 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { render(); syncAll(); if (!detailId && !dayKey) focusInput(); }
 });
 
-// The mail-check agent rewrites 메일.md while the app may sit open on a PC:
-// read it again every 5 minutes while visible, and when the window is clicked back into.
+// The agents rewrite 메일.md, 에이전트.md and 할 일.md while the app may sit open on a
+// PC: read them again every 5 minutes, and when the window is clicked back into. In
+// the background only with notifications on, since nothing would show otherwise.
 let mailReadAt = Date.now();
 const refreshMail = () => {
-  if (document.hidden || Date.now() - mailReadAt < 60_000) return;
+  if ((document.hidden && !alertsOn()) || Date.now() - mailReadAt < 60_000) return;
   mailReadAt = Date.now();
+  Store.sync();
   Mail.sync();
+  Agent.sync();
 };
 window.addEventListener('focus', refreshMail);
 setInterval(refreshMail, 5 * 60_000);
@@ -1032,6 +1187,8 @@ Store.onChange(() => {
 Store.onChange(render);
 Ideas.onChange(() => { if (!editingIdea) renderIdeas(); });
 Mail.onChange(renderMail);
+Agent.onChange(() => { renderAgent(); if (detailId) renderDetailAgent(); });
+Store.onChange(alertAgent);
 renderTargets();
 render();
 focusInput();

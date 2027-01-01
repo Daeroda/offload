@@ -53,6 +53,14 @@
 
     <div class="col-main">
 
+    <section id="agent-box">
+      <h2 class="with-action">🤖 에이전트 <span id="agent-label" class="muted"></span>
+        <button id="agent-alerts" type="button" hidden>🔔 알림 켜기</button></h2>
+      <p id="agent-last" class="mail-last"></p>
+      <ul id="agent-list" class="list agent"></ul>
+      <p id="agent-empty" class="empty">에이전트가 할 수 있는 일을 찾으면 여기서 물어봐요. 할 일을 눌러 바로 맡길 수도 있어요.</p>
+    </section>
+
     <section>
       <h2 class="with-action">☀️ 오늘 <span id="today-label" class="muted"></span>
         <button id="today-journal" type="button">📓 오늘 돌아보기</button></h2>
@@ -176,6 +184,11 @@
         <input id="detail-end" type="time" step="600" aria-label="끝 시간">
         <button id="detail-time-clear" type="button">빼기</button>
       </div>
+      <div id="detail-agent-box">
+        <p class="detail-label">에이전트 <span id="detail-agent-state" class="muted"></span></p>
+        <div id="detail-agent-words"></div>
+        <button id="detail-agent" type="button"></button>
+      </div>
       <p class="detail-label">연결된 문서</p>
       <ul id="detail-links"></ul>
       <form id="detail-link-form" autocomplete="off">
@@ -196,6 +209,7 @@
   <script src="notes.js"></script>
   <script src="ideas.js"></script>
   <script src="mail.js"></script>
+  <script src="agent.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
