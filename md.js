@@ -11,6 +11,7 @@
 // ✅ = the day it was finished, so each day can be looked back on.
 // Work tasks carry a sharing level: no tag = 개인 (default, never goes to the
 // team Notion page), #공유 = goes to Notion, #기밀 = hidden from logs/summaries too.
+// #에이전트/… and #직접 say whether the agent or the user does it (see agent.js).
 // Lines that aren't tasks (headings, notes) are kept untouched.
 // Sub-tasks: a task indented right under another one belongs to it (one level
 // only), and the one above becomes a project. Obsidian shows a nested checklist:
@@ -21,6 +22,8 @@ const Md = (() => {
   const AREA = { 가정: 'home', 교회: 'church', 회사: 'work' };
   const SHARE_TAG = { shared: '공유', secret: '기밀' };
   const SHARE = { 공유: 'shared', 기밀: 'secret' };
+  const AGENT_TAG = { propose: '에이전트/제안', go: '에이전트/승인', doing: '에이전트/진행', ask: '에이전트/질문', check: '에이전트/확인', mine: '직접' };
+  const AGENT = Object.fromEntries(Object.entries(AGENT_TAG).map(([k, v]) => [v, k]));
   const TASK = /^([ \t]*)- \[([ xX])\] (.*)$/;
 
   const newId = () => 't' + Math.random().toString(36).slice(2, 8);
@@ -37,7 +40,7 @@ const Md = (() => {
       const indented = m[1].length > 0;
       // An indented task with no task above it is left exactly as written.
       if (indented && !top) return { raw };
-      let rest = m[3], id, date, time, doneOn, area = 'home', share = 'private', note;
+      let rest = m[3], id, date, time, doneOn, area = 'home', share = 'private', note, agent;
       const links = [];
       rest = rest.replace(/\s+\^([\w-]+)\s*$/, (_, x) => { id = x; return ''; });
       rest = rest.replace(/\s*\[\[(?:메모\/)?([^\]|]+)\|📝\]\]/, (_, x) => { note = x.trim(); return ''; });
@@ -50,23 +53,26 @@ const Md = (() => {
       rest = rest.replace(/\s*📅\s*(\d{4}-(?:W\d{2}|\d{2}(?:-\d{2})?))(?=\s|$)/, (_, x) => { date = x; return ''; });
       rest = rest.replace(/\s*#(가정|교회|회사)(?=\s|$)/, (_, x) => { area = AREA[x]; return ''; });
       rest = rest.replace(/\s*#(공유|기밀)(?=\s|$)/, (_, x) => { share = SHARE[x]; return ''; });
+      rest = rest.replace(/\s*#(에이전트\/(?:제안|승인|진행|질문|확인)|직접)(?=\s|$)/, (_, x) => { agent = AGENT[x]; return ''; });
       const t = { id: id || newId(), title: rest.trim(), area, share, date: date || today, done: m[2] !== ' ' };
       if (indented) t.parent = top.id; else top = t;
       if (time && t.date.length === 10) t.time = time;
       if (links.length) t.links = links;
       if (note) t.note = note;
       if (doneOn) t.doneOn = doneOn;
+      if (agent) t.agent = agent;
       return t;
     });
   }
 
   function line(t) {
     const share = t.area === 'work' && SHARE_TAG[t.share] ? ` #${SHARE_TAG[t.share]}` : '';
+    const agent = AGENT_TAG[t.agent] ? ` #${AGENT_TAG[t.agent]}` : '';
     const time = t.time && t.date.length === 10 ? ` ⏰ ${t.time}` : '';
     const links = (t.links || []).map(u => ` 🔗 ${u}`).join('');
     const note = t.note ? ` [[메모/${t.note}|📝]]` : '';
     const doneOn = t.done && t.doneOn ? ` ✅ ${t.doneOn}` : '';
-    return `${t.parent ? '\t' : ''}- [${t.done ? 'x' : ' '}] ${t.title} #${TAG[t.area]}${share} 📅 ${t.date}${time}${doneOn}${links}${note} ^${t.id}`;
+    return `${t.parent ? '\t' : ''}- [${t.done ? 'x' : ' '}] ${t.title} #${TAG[t.area]}${share}${agent} 📅 ${t.date}${time}${doneOn}${links}${note} ^${t.id}`;
   }
 
   function serialize(entries) {

@@ -379,6 +379,36 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 #projects-box { order: 3 !important; }
 #next-box { order: 4 !important; }
 
+/* 🤖 Agent box: approvals and results, between 메일 and 오늘 */
+#agent-box { order: 1 !important; }
+#agent-alerts {
+  margin-left: auto; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; font-weight: 400; cursor: pointer;
+}
+#agent-alerts[hidden] { display: none; }
+.list li.agent-head {
+  background: none; border: 0; padding: 6px 4px 4px; margin: 0; font-size: 13px; color: var(--muted);
+}
+.list li.agent-item { display: block; }
+.list li.agent-item.s-ask, .list li.agent-item.s-check { border-color: var(--accent); }
+.agent-row { display: flex; align-items: center; gap: 8px; }
+.agent-tag {
+  flex: none; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.agent-tag.s-ask, .agent-tag.s-check { border-color: var(--accent); color: var(--accent); }
+.agent-words { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.agent-words:empty { display: none; }
+.agent-words a { color: var(--accent); text-decoration: none; }
+.agent-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.agent-acts button, #detail-agent {
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.agent-acts button.main { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+#detail-agent-box[hidden] { display: none; }
+#detail-agent { margin-top: 6px; }
+
 /* Desktop: 할 일 on the left, 메일·프로젝트 on the right */
 @media (min-width: 1000px) {
   main { max-width: 1180px; padding-left: 28px; padding-right: 28px; }
